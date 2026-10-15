@@ -252,8 +252,18 @@ func MeasureString(f shaping.Fontmap, s string, textSize float32, style fyne.Tex
 // RenderedTextSize looks up how big a string would be if drawn on screen.
 // It also returns the distance from top to the text baseline.
 func RenderedTextSize(text string, fontSize float32, style fyne.TextStyle, source fyne.Resource) (size fyne.Size, baseline float32) {
+	return RenderedTextSizeFor(nil, text, fontSize, style, source)
+}
+
+// RenderedTextSizeFor measures text in the fonts of the theme scope o is in.
+func RenderedTextSizeFor(o fyne.CanvasObject, text string, fontSize float32, style fyne.TextStyle, source fyne.Resource) (size fyne.Size, baseline float32) {
+	scope := ""
+	if o != nil {
+		scope = cache.WidgetScopeID(o)
+	}
+
 	key := generateTextCacheKey(text)
-	size, base := cache.GetFontMetrics(key, fontSize, style, source)
+	size, base := cache.GetFontMetrics(key, fontSize, style, source, scope)
 	if base != 0 {
 		// println("[DEBUG] Cache Hit:[" + key + "]:" + text)
 		return size, base
@@ -261,8 +271,9 @@ func RenderedTextSize(text string, fontSize float32, style fyne.TextStyle, sourc
 
 	// println("[DEBUG] Cache Missed:[" + key + "]:" + text)
 
-	size, base = measureText(text, fontSize, style, source)
-	cache.SetFontMetrics(key, fontSize, style, source, size, base)
+	size, base = measureText(text, fontSize, style, source, o)
+	cache.SetFontMetrics(key, fontSize, style, source, scope, size, base)
+
 	return size, base
 }
 
@@ -349,8 +360,8 @@ func float32ToFixed266(f float32) fixed.Int26_6 {
 	return fixed.Int26_6(float64(f) * (1 << 6))
 }
 
-func measureText(text string, fontSize float32, style fyne.TextStyle, source fyne.Resource) (fyne.Size, float32) {
-	face := CachedFontFace(style, source, nil)
+func measureText(text string, fontSize float32, style fyne.TextStyle, source fyne.Resource, o fyne.CanvasObject) (fyne.Size, float32) {
+	face := CachedFontFace(style, source, o)
 	return MeasureString(face.Fonts, text, fontSize, style)
 }
 
