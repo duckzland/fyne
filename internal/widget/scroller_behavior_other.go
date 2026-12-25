@@ -7,7 +7,7 @@ func isScrollerPageOnTap() bool {
 }
 
 func scrollBarAlwaysVisible() bool {
-	return true
+	return false
 }
 
 func subscribeScrollerStyle(_ func()) uint64 { return 0 }
