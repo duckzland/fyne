@@ -173,6 +173,7 @@ func (c *glCanvas) reloadScale() {
 	}
 
 	c.scale = w.calculatedScale()
+	c.texScale = w.detectTextureScale()
 	c.SetDirty()
 
 	c.context.RescaleContext()

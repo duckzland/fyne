@@ -2149,6 +2149,24 @@ func TestWindow_RescaleContext(t *testing.T) {
 	})
 }
 
+func TestWindow_RescaleContextUpdatesCanvasWithoutResizingWindow(t *testing.T) {
+	w := createWindow("Test")
+	w.Resize(fyne.NewSize(100, 100))
+
+	runOnMain(func() {
+		w.visible = true
+		initialWidth, initialHeight := w.width, w.height
+
+		w.canvas.scale = 1.5
+		w.RescaleContext()
+
+		assert.Equal(t, initialWidth, w.width)
+		assert.Equal(t, initialHeight, w.height)
+		assert.Equal(t, scale.ToFyneCoordinate(w.canvas, initialWidth), w.canvas.Size().Width)
+		assert.Equal(t, scale.ToFyneCoordinate(w.canvas, initialHeight), w.canvas.Size().Height)
+	})
+}
+
 func createWindow(title string) *safeWindow {
 	var w *window
 	runOnMain(func() { // tests launch in a different context

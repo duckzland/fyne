@@ -17,7 +17,6 @@ import (
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/driver/desktop"
-	"fyne.io/fyne/v2/internal"
 	"fyne.io/fyne/v2/internal/async"
 	"fyne.io/fyne/v2/internal/build"
 	"fyne.io/fyne/v2/internal/cache"
@@ -114,6 +113,7 @@ type window struct {
 	xpos, ypos                      int
 	width, height                   int
 	requestedWidth, requestedHeight int
+	lastMonWidth                    int
 	shouldWidth, shouldHeight       int
 	shouldExpand                    bool
 
@@ -386,6 +386,21 @@ func (w *window) detectScale() float32 {
 		return 1
 	}
 
+	if runtime.GOOS == "windows" {
+		if w.viewport != nil {
+			x, _ := w.viewport.GetContentScale()
+			if x > 0 {
+				return x
+			}
+		}
+		if monitor := w.getMonitorForWindow(); monitor != nil {
+			x, _ := monitor.GetContentScale()
+			if x > 0 {
+				return x
+			}
+		}
+	}
+
 	monitor := w.getMonitorForWindow()
 	if monitor == nil {
 		return 1
@@ -414,6 +429,11 @@ func (w *window) scaled(_ *glfw.Window, x float32, y float32) {
 	if build.IsWayland {
 		w.canvas.texScale = x
 		w.canvas.Refresh(w.canvas.content)
+		return
+	}
+	if runtime.GOOS == "windows" {
+		w.canvas.detectedScale = x
+		w.canvas.reloadScale()
 		return
 	}
 	// Reload scale on XWayland.
@@ -793,9 +813,9 @@ func (w *window) RescaleContext() {
 	if w.isClosing() {
 		return
 	}
-	w.fitContent()
 
 	if w.fullScreen {
+		w.fitContent()
 		w.width, w.height = w.viewport.GetSize()
 		scaledFull := fyne.NewSize(
 			scale.ToFyneCoordinate(w.canvas, w.width),
@@ -805,12 +825,48 @@ func (w *window) RescaleContext() {
 		return
 	}
 
-	size := internal.MaxSizes(w.canvas.size, w.canvas.MinSize())
-	newWidth, newHeight := w.screenSize(size)
+	oldW, oldH := w.width, w.height
+	if oldW <= 0 || oldH <= 0 {
+		oldW, oldH = w.viewport.GetSize()
+	}
+
+	newMonW := oldW
+	if mon := w.getMonitorForWindow(); mon != nil {
+		if mode := mon.GetVideoMode(); mode != nil && mode.Width > 0 {
+			newMonW = mode.Width
+		}
+	}
+	oldMonW := w.lastMonWidth
+	if oldMonW <= 0 {
+		oldMonW = newMonW
+	}
+
+	ratio := float32(oldW) / float32(oldMonW)
+	aspect := float32(oldH) / float32(oldW)
+
+	newWidth := int(float32(newMonW) * ratio)
+	newHeight := int(float32(newWidth) * aspect)
+
+	w.lastMonWidth = newMonW
+	w.width, w.height = newWidth, newHeight
+
+	w.fitContent()
+	if w.shouldWidth > newWidth {
+		newWidth = w.shouldWidth
+	}
+	if w.shouldHeight > newHeight {
+		newHeight = w.shouldHeight
+	}
 	w.viewport.SetSize(newWidth, newHeight)
 
-	// Ensure textures re-rasterize at the new scale
+	scaledSize := fyne.NewSize(
+		scale.ToFyneCoordinate(w.canvas, newWidth),
+		scale.ToFyneCoordinate(w.canvas, newHeight),
+	)
+	w.canvas.Resize(scaledSize)
+
 	w.RunWithContext(func() {
+		painter.ClearFontCache()
 		cache.DeleteTextTexturesFor(w.canvas)
 	})
 	w.canvas.content.Refresh()
@@ -908,6 +964,12 @@ func (w *window) create() {
 	w.canvas.texScale = w.detectTextureScale()
 	// update window size now we have scaled detected
 	w.fitContent()
+
+	if mon := w.getMonitorForWindow(); mon != nil {
+		if mode := mon.GetVideoMode(); mode != nil {
+			w.lastMonWidth = mode.Width
+		}
+	}
 
 	w.drainPendingEvents()
 
