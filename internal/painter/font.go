@@ -289,9 +289,9 @@ func RenderedTextSize(text string, fontSize float32, style fyne.TextStyle, sourc
 // RenderedTextSizeFor measures text in the fonts of the theme scope o is in.
 func RenderedTextSizeFor(o fyne.CanvasObject, text string, fontSize float32, style fyne.TextStyle, source fyne.Resource) (size fyne.Size, baseline float32) {
 	scope := ""
-	if o != nil {
-		scope = cache.WidgetScopeID(o)
-	}
+	// if o != nil {
+	// 	scope = cache.WidgetScopeID(o)
+	// }
 
 	key := generateTextCacheKey(text)
 	size, base := cache.GetFontMetrics(key, fontSize, style, source, scope)
